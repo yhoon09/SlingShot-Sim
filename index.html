@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sling Shot Physics Simulation</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            touch-action: none; /* Prevents default touch gestures on mobile */
+        }
+        canvas {
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden select-none">
+
+    <!-- Top Navigation / Header -->
+    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-4 z-10">
+        <div class="flex items-center gap-3">
+            <div class="bg-red-500 text-white p-2 rounded-lg shadow-lg shadow-red-500/30 animate-bounce">
+                <i class="fa-solid fa-feather-pointed text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-orange-400 to-yellow-400">
+                    PHYSICS SLINGSHOT
+                </h1>
+                <p class="text-xs text-slate-400">정밀한 포물선 및 바람 저항 물리 시뮬레이션</p>
+            </div>
+        </div>
+
+        <!-- Real-time Stats -->
+        <div class="flex items-center gap-6 text-sm bg-slate-950/60 px-4 py-2 rounded-full border border-slate-700/50">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse"></span>
+                <span class="text-slate-400">성공:</span>
+                <span id="score-val" class="font-bold text-green-400 text-base">0</span>
+            </div>
+            <div class="flex items-center gap-2 border-l border-slate-700 pl-4">
+                <span class="text-slate-400">발사 횟수:</span>
+                <span id="shots-val" class="font-bold text-blue-400 text-base">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col lg:flex-row relative">
+        
+        <!-- Sidebar Controls -->
+        <div class="w-full lg:w-80 bg-slate-800/90 border-r border-slate-700 p-6 flex flex-col justify-between gap-6 z-10 overflow-y-auto max-h-[40vh] lg:max-h-none">
+            
+            <!-- Controls Group -->
+            <div class="space-y-6">
+                <div>
+                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">환경 제어 (Environment)</h2>
+                    
+                    <!-- Gravity Slider -->
+                    <div class="mb-4">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">중력 가속도 (Gravity)</span>
+                            <span id="gravity-display" class="text-yellow-400 font-mono">9.8 m/s²</span>
+                        </div>
+                        <input type="range" id="gravity-slider" min="1" max="25" step="0.5" value="9.8" 
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-yellow-400">
+                    </div>
+
+                    <!-- Wind Speed Slider -->
+                    <div class="mb-4">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">바람 세기 (Wind Speed)</span>
+                            <span id="wind-display" class="text-cyan-400 font-mono">0.0 m/s</span>
+                        </div>
+                        <input type="range" id="wind-slider" min="-20" max="20" step="0.5" value="5.0" 
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                    </div>
+
+                    <!-- Air Resistance Slider -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">공기 저항 계수 (Drag)</span>
+                            <span id="drag-display" class="text-purple-400 font-mono">0.02</span>
+                        </div>
+                        <input type="range" id="drag-slider" min="0" max="0.1" step="0.005" value="0.02" 
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-400">
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-700/60 pt-4">
+                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">탄성력 설정 (Slingshot)</h2>
+                    
+                    <!-- Elastic Power Slider -->
+                    <div class="mb-4">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">새총 탄성 상수 (Stiffness)</span>
+                            <span id="elastic-display" class="text-red-400 font-mono">4.5</span>
+                        </div>
+                        <input type="range" id="elastic-slider" min="1" max="10" step="0.5" value="4.5" 
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-red-400">
+                    </div>
+
+                    <!-- Mass Slider -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">발사체 질량 (Mass)</span>
+                            <span id="mass-display" class="text-amber-500 font-mono">1.0 kg</span>
+                        </div>
+                        <input type="range" id="mass-slider" min="0.5" max="3.0" step="0.1" value="1.0" 
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-700/60 pt-4">
+                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">현재 바람 장치</h2>
+                    <div class="flex items-center gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-700/40">
+                        <div id="wind-arrow-box" class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center border border-cyan-500/30">
+                            <i id="wind-arrow" class="fa-solid fa-arrow-right text-cyan-400 transition-transform duration-300"></i>
+                        </div>
+                        <div class="flex-1">
+                            <p id="wind-status-txt" class="text-xs font-bold text-cyan-400">순풍 부는 중</p>
+                            <p class="text-[10px] text-slate-400">발사체의 수평 가속도에 실시간 적용</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Actions -->
+            <div class="space-y-3 pt-4 border-t border-slate-700/60 lg:pt-0 lg:border-t-0">
+                <button id="reset-btn" class="w-full py-2.5 px-4 bg-slate-700 hover:bg-slate-600 active:scale-95 transition-all text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-slate-950/20">
+                    <i class="fa-solid fa-rotate-left"></i> 시뮬레이션 초기화
+                </button>
+                <div class="text-[10px] text-slate-500 text-center leading-relaxed">
+                    마우스 드래그로 새총을 뒤로 당기세요.<br>
+                    더 멀리 당길수록 발사력이 강해집니다.
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulation Canvas Container -->
+        <div class="flex-1 relative bg-slate-950 flex justify-center items-center overflow-hidden">
+            <canvas id="simCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+
+            <!-- On-Screen Controls Overlay -->
+            <div class="absolute bottom-6 left-6 right-6 flex justify-between items-center pointer-events-none">
+                <div class="bg-slate-900/90 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-800 text-xs flex gap-4 pointer-events-auto shadow-2xl">
+                    <div class="flex flex-col">
+                        <span class="text-slate-400 text-[10px] uppercase font-bold tracking-wider">탄속 (Velocity)</span>
+                        <span id="speed-indicator" class="font-mono text-base font-bold text-emerald-400">0.0 m/s</span>
+                    </div>
+                    <div class="border-l border-slate-800 pl-4 flex flex-col">
+                        <span class="text-slate-400 text-[10px] uppercase font-bold tracking-wider font-mono">각도 (Angle)</span>
+                        <span id="angle-indicator" class="font-mono text-base font-bold text-orange-400">0.0°</span>
+                    </div>
+                    <div class="border-l border-slate-800 pl-4 flex flex-col">
+                        <span class="text-slate-400 text-[10px] uppercase font-bold tracking-wider font-mono">가해진 힘 (Force)</span>
+                        <span id="force-indicator" class="font-mono text-base font-bold text-rose-400">0.0 N</span>
+                    </div>
+                </div>
+
+                <!-- Next target prompt / helper -->
+                <div id="target-helper" class="hidden md:flex items-center gap-2 bg-slate-900/90 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-800 text-xs text-slate-300">
+                    <i class="fa-solid fa-bullseye text-red-500 animate-ping"></i>
+                    <span>오른쪽의 타겟 상자들을 조준하여 파괴하세요!</span>
+                </div>
+            </div>
+
+            <!-- Custom Success Message Popover -->
+            <div id="success-toast" class="absolute top-10 left-1/2 -translate-x-1/2 bg-emerald-500/90 backdrop-blur text-white px-6 py-3 rounded-full font-bold shadow-2xl shadow-emerald-500/20 flex items-center gap-3 transform -translate-y-20 opacity-0 transition-all duration-500 pointer-events-none z-20">
+                <i class="fa-solid fa-circle-check text-xl"></i>
+                <span id="toast-msg">미션 완료! 타겟 명중!</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- 1. CONFIGURATION & STATE ---
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Physics Settings & Environment Parameters
+        const physics = {
+            gravity: 9.8,
+            wind: 5.0,
+            drag: 0.02,
+            stiffness: 4.5,
+            mass: 1.0,
+            scale: 25 // 1 meter in simulation = 25 pixels
+        };
+
+        // Scores
+        let stats = {
+            score: 0,
+            shots: 0
+        };
+
+        // Slingshot anchor point
+        let slingshot = {
+            x: 200,
+            y: 0, // dynamic based on resize
+            radius: 40,
+            maxStretch: 150,
+            active: true
+        };
+
+        // Projectile state
+        let projectile = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            radius: 16,
+            isFired: false,
+            isDragging: false,
+            dragX: 0,
+            dragY: 0,
+            trail: [],
+            maxTrailLength: 120,
+            color: '#ef4444' // red
+        };
+
+        // Wind particles to visualize direction and force
+        let windParticles = [];
+        const maxWindParticles = 40;
+
+        // Target Boxes (Procedural Generation)
+        let targets = [];
+
+        // Explosions and Hit effects
+        let particles = [];
+
+        // --- 2. INITIALIZATION & RE-SIZE ---
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            
+            // Adjust Slingshot dynamic position based on screen
+            slingshot.x = rect.width * 0.22;
+            slingshot.y = rect.height * 0.65;
+
+            // If projectile not fired, place it on the slingshot
+            if (!projectile.isFired && !projectile.isDragging) {
+                resetProjectile();
+            }
+
+            // Reposition or reset targets to fit new width
+            initTargets(rect.width, rect.height);
+            initWindParticles(rect.width, rect.height);
+        }
+
+        function initTargets(width, height) {
+            targets = [];
+            const groundY = height * 0.85;
+            const targetBaseX = width * 0.75;
+            const boxWidth = 45;
+            const boxHeight = 45;
+
+            // Generate a sturdy tower of targets
+            // 3 columns, 4 rows pyramid-like structure
+            const columns = [
+                { x: targetBaseX, count: 4 },
+                { x: targetBaseX + boxWidth + 5, count: 3 },
+                { x: targetBaseX + (boxWidth + 5) * 2, count: 2 }
+            ];
+
+            columns.forEach(col => {
+                for (let i = 0; i < col.count; i++) {
+                    targets.push({
+                        x: col.x,
+                        y: groundY - (i + 1) * (boxHeight + 2),
+                        width: boxWidth,
+                        height: boxHeight,
+                        color: `hsl(${25 + i * 10}, 85%, 55%)`,
+                        shattered: false,
+                        health: 100,
+                        vx: 0,
+                        vy: 0,
+                        mass: 1.2
+                    });
+                }
+            });
+
+            // Add a high-score floating sphere target
+            targets.push({
+                x: width * 0.82,
+                y: height * 0.3,
+                radius: 20,
+                isFloating: true,
+                color: '#eab308', // gold yellow
+                shattered: false,
+                health: 50,
+                vx: 0,
+                vy: 0,
+                floatOffset: 0
+            });
+        }
+
+        function initWindParticles(width, height) {
+            windParticles = [];
+            for (let i = 0; i < maxWindParticles; i++) {
+                windParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height * 0.8,
+                    speed: (Math.random() * 2 + 1),
+                    length: Math.random() * 30 + 10,
+                    opacity: Math.random() * 0.3 + 0.1
+                });
+            }
+        }
+
+        function resetProjectile() {
+            projectile.x = slingshot.x;
+            projectile.y = slingshot.y;
+            projectile.vx = 0;
+            projectile.vy = 0;
+            projectile.isFired = false;
+            projectile.isDragging = false;
+            projectile.trail = [];
+        }
+
+        // --- 3. PHYSICS & UTILS ---
+        function calculatePull() {
+            if (!projectile.isDragging) return { dx: 0, dy: 0, dist: 0, angle: 0 };
+            
+            // Vector from slingshot anchor to drag point
+            let dx = projectile.dragX - slingshot.x;
+            let dy = projectile.dragY - slingshot.y;
+            let dist = Math.sqrt(dx * dx + dy * dy);
+
+            // Constraint pulling length to maxStretch
+            if (dist > slingshot.maxStretch) {
+                dx = (dx / dist) * slingshot.maxStretch;
+                dy = (dy / dist) * slingshot.maxStretch;
+                dist = slingshot.maxStretch;
+            }
+
+            // Angle of drag vector
+            let angle = Math.atan2(-dy, -dx); // Inverted vector to fire forward
+
+            return { dx, dy, dist, angle };
+        }
+
+        // Real-time predictive trajectory builder
+        function getTrajectoryPoints() {
+            const points = [];
+            if (!projectile.isDragging) return points;
+
+            const pull = calculatePull();
+            if (pull.dist < 8) return points;
+
+            // Hooke's Law: F = -k * x
+            // Acceleration: a = F / m -> Force proportional to displacement vector
+            const forceMultiplier = physics.stiffness * 0.18; 
+            let vx = (-pull.dx * forceMultiplier) / physics.mass;
+            let vy = (-pull.dy * forceMultiplier) / physics.mass;
+
+            let x = slingshot.x + pull.dx;
+            let y = slingshot.y + pull.dy;
+
+            const dt = 0.16; // Time step resolution for prediction
+            const maxSteps = 160;
+
+            for (let i = 0; i < maxSteps; i++) {
+                // Ground limit detection for prediction
+                const rect = canvas.getBoundingClientRect();
+                const groundLevel = rect.height * 0.85;
+
+                if (y >= groundLevel) {
+                    points.push({ x, y: groundLevel });
+                    break;
+                }
+                if (x < 0 || x > rect.width) break;
+
+                points.push({ x, y });
+
+                // Wind Force (F = m * a -> a_wind = WindForce / m)
+                const windAcceleration = physics.wind * 0.15;
+                
+                // Air drag force: F_drag = -0.5 * drag_coeff * v^2 * dir
+                const speed = Math.sqrt(vx * vx + vy * vy);
+                const dragForceX = -0.5 * physics.drag * speed * vx;
+                const dragForceY = -0.5 * physics.drag * speed * vy;
+
+                // Update velocities with Forces
+                vx += (windAcceleration + dragForceX / physics.mass) * dt;
+                vy += (physics.gravity + dragForceY / physics.mass) * dt;
+
+                // Update positions
+                x += vx * dt * physics.scale;
+                y += vy * dt * physics.scale;
+            }
+            return points;
+        }
+
+        // Spawn beautiful physical particles for collisions
+        function spawnShatterParticles(x, y, color) {
+            const count = Math.floor(Math.random() * 12 + 8);
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 5 + 2;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 2, // Slight upward boost
+                    radius: Math.random() * 4 + 2,
+                    color: color,
+                    alpha: 1.0,
+                    life: 1.0,
+                    decay: Math.random() * 0.03 + 0.015
+                });
+            }
+        }
+
+        // Spawn hit smoke ring
+        function spawnImpactRing(x, y) {
+            particles.push({
+                x: x,
+                y: y,
+                vx: 0,
+                vy: 0,
+                radius: 5,
+                maxRadius: 40,
+                isRing: true,
+                color: 'rgba(255, 255, 255, 0.4)',
+                alpha: 1.0,
+                decay: 0.04
+            });
+        }
+
+        // Show Temporary Alert Banner
+        function triggerSuccessToast(message) {
+            const toast = document.getElementById('success-toast');
+            document.getElementById('toast-msg').innerText = message;
+            toast.style.transform = 'translate(-50%, 0px)';
+            toast.style.opacity = '1';
+
+            setTimeout(() => {
+                toast.style.transform = 'translate(-50%, -80px)';
+                toast.style.opacity = '0';
+            }, 3000);
+        }
+
+        // --- 4. GAME LOOP & DRAWING ---
+        let lastTime = 0;
+        function updateAndRender(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // Clamp dt to avoid big physics leaps
+            lastTime = timestamp;
+
+            const rect = canvas.getBoundingClientRect();
+            const groundY = rect.height * 0.85;
+
+            // Clear Background with soft gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, rect.height);
+            skyGrad.addColorStop(0, '#0f172a'); // slate-900
+            skyGrad.addColorStop(0.7, '#1e293b'); // slate-800
+            skyGrad.addColorStop(0.85, '#334155'); // slate-700
+            skyGrad.addColorStop(0.851, '#0f172a'); // ground line dark
+            skyGrad.addColorStop(1, '#020617'); // deep floor
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, rect.width, rect.height);
+
+            // Draw Mountain/Hills Silhouette in background
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.quadraticCurveTo(rect.width * 0.25, groundY - 60, rect.width * 0.5, groundY - 20);
+            ctx.quadraticCurveTo(rect.width * 0.75, groundY - 90, rect.width, groundY - 40);
+            ctx.lineTo(rect.width, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // 1. Draw Wind Particles
+            ctx.strokeStyle = 'rgba(103, 232, 249, 0.2)'; // Tailwind cyan-300
+            ctx.lineWidth = 1.5;
+            windParticles.forEach(p => {
+                // Move wind particles based on speed and global wind setting
+                p.x += (p.speed + physics.wind * 0.4) * 60 * dt;
+                
+                // Wrap around edges
+                if (p.x > rect.width) {
+                    p.x = -p.length;
+                    p.y = Math.random() * rect.height * 0.8;
+                } else if (p.x < -p.length) {
+                    p.x = rect.width;
+                    p.y = Math.random() * rect.height * 0.8;
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x + p.length * (physics.wind >= 0 ? 1 : -1), p.y);
+                ctx.stroke();
+            });
+
+            // 2. Draw Ground Grid Floor
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, groundY, rect.width, rect.height - groundY);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < rect.width; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(i, groundY);
+                ctx.lineTo(i, rect.height);
+                ctx.stroke();
+            }
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(rect.width, groundY);
+            ctx.stroke();
+
+            // 3. Draw Predictive Trajectory (Aiming Line)
+            if (projectile.isDragging) {
+                const trajectory = getTrajectoryPoints();
+                if (trajectory.length > 0) {
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 6]);
+                    ctx.strokeStyle = 'rgba(251, 146, 60, 0.7)'; // orange-400
+                    ctx.lineWidth = 3;
+                    ctx.moveTo(trajectory[0].x, trajectory[0].y);
+                    for (let i = 1; i < trajectory.length; i++) {
+                        ctx.lineTo(trajectory[i].x, trajectory[i].y);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]); // Reset line dash
+                    
+                    // Draw end of aim marker
+                    const endPt = trajectory[trajectory.length - 1];
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath();
+                    ctx.arc(endPt.x, endPt.y, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 4. Draw Projectile Trail
+            if (projectile.trail.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)'; // Red transparent trail
+                ctx.lineWidth = 8;
+                ctx.lineCap = 'round';
+                ctx.moveTo(projectile.trail[0].x, projectile.trail[0].y);
+                for (let i = 1; i < projectile.trail.length; i++) {
+                    ctx.lineTo(projectile.trail[i].x, projectile.trail[i].y);
+                }
+                ctx.stroke();
+            }
+
+            // 5. Draw Slingshot Band (Back Band)
+            if (projectile.isDragging) {
+                const pull = calculatePull();
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(slingshot.x - 12, slingshot.y - 15);
+                ctx.lineTo(slingshot.x + pull.dx, slingshot.y + pull.dy);
+                ctx.stroke();
+            }
+
+            // 6. Draw Slingshot Frame Wood
+            ctx.fillStyle = '#78350f'; // Warm amber/brown
+            ctx.fillRect(slingshot.x - 8, slingshot.y, 16, 75);
+            ctx.beginPath();
+            ctx.arc(slingshot.x, slingshot.y, 8, 0, Math.PI, true);
+            ctx.fill();
+            // Prongs
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(slingshot.x, slingshot.y);
+            ctx.lineTo(slingshot.x - 15, slingshot.y - 20);
+            ctx.moveTo(slingshot.x, slingshot.y);
+            ctx.lineTo(slingshot.x + 15, slingshot.y - 20);
+            ctx.stroke();
+
+            // 7. Update & Draw Projectile
+            if (projectile.isFired) {
+                // Apply Real physical step
+                // wind force acceleration
+                const windAcceleration = physics.wind * 0.15;
+                
+                // Quadratic Air Drag
+                const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
+                const dragForceX = -0.5 * physics.drag * speed * projectile.vx;
+                const dragForceY = -0.5 * physics.drag * speed * projectile.vy;
+
+                // Update physical states
+                projectile.vx += (windAcceleration + dragForceX / physics.mass) * dt;
+                projectile.vy += (physics.gravity + dragForceY / physics.mass) * dt;
+
+                projectile.x += projectile.vx * dt * physics.scale;
+                projectile.y += projectile.vy * dt * physics.scale;
+
+                // Log path for trailing
+                projectile.trail.push({ x: projectile.x, y: projectile.y });
+                if (projectile.trail.length > projectile.maxTrailLength) {
+                    projectile.trail.shift();
+                }
+
+                // Check collision with Ground
+                if (projectile.y + projectile.radius >= groundY) {
+                    projectile.y = groundY - projectile.radius;
+                    // Bounciness with energy decay
+                    projectile.vy = -projectile.vy * 0.35;
+                    projectile.vx *= 0.6; // heavy floor friction
+                    
+                    if (Math.abs(projectile.vy) < 0.5) projectile.vy = 0;
+                    if (Math.abs(projectile.vx) < 0.5) projectile.vx = 0;
+
+                    if (Math.abs(projectile.vx) < 0.1 && Math.abs(projectile.vy) < 0.1) {
+                        resetProjectile();
+                    }
+                }
+
+                // Check collision with screen boundaries
+                if (projectile.x - projectile.radius > rect.width || projectile.x + projectile.radius < 0) {
+                    resetProjectile();
+                }
+            } else if (projectile.isDragging) {
+                const pull = calculatePull();
+                projectile.x = slingshot.x + pull.dx;
+                projectile.y = slingshot.y + pull.dy;
+            } else {
+                // Return projectile back to rest position slowly
+                projectile.x += (slingshot.x - projectile.x) * 0.2;
+                projectile.y += (slingshot.y - projectile.y) * 0.2;
+            }
+
+            // Draw Projectile Ball
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = 'rgba(239, 68, 68, 0.5)';
+            ctx.fillStyle = projectile.color;
+            ctx.beginPath();
+            ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+            ctx.fill();
+            // Highlight shine for realistic sphere
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.beginPath();
+            ctx.arc(projectile.x - projectile.radius * 0.3, projectile.y - projectile.radius * 0.3, projectile.radius * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0; // reset shadow
+
+            // 8. Draw Front Slingshot Band (When dragging)
+            if (projectile.isDragging) {
+                const pull = calculatePull();
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(slingshot.x + 12, slingshot.y - 15);
+                ctx.lineTo(slingshot.x + pull.dx, slingshot.y + pull.dy);
+                ctx.stroke();
+            }
+
+            // 9. Update & Draw Targets
+            targets.forEach(t => {
+                if (t.shattered) return;
+
+                // Handle float animation for dynamic gold target
+                if (t.isFloating) {
+                    t.floatOffset += dt * 3;
+                    t.y += Math.sin(t.floatOffset) * 0.35;
+                } else {
+                    // Apply physics (fall under gravity if knocked free or stacked)
+                    t.vy += physics.gravity * dt;
+                    t.y += t.vy * dt * physics.scale;
+                    t.x += t.vx * dt * physics.scale;
+
+                    // Friction
+                    t.vx *= 0.98;
+
+                    // Ground block collision
+                    if (t.y + t.height >= groundY) {
+                        t.y = groundY - t.height;
+                        t.vy = 0;
+                        t.vx *= 0.8;
+                    }
+                }
+
+                // Bullet/Projectile-Target Collision Detection
+                let collided = false;
+                if (t.isFloating) {
+                    // Circle-Circle collision
+                    const dx = projectile.x - t.x;
+                    const dy = projectile.y - t.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < projectile.radius + t.radius) {
+                        collided = true;
+                    }
+                } else {
+                    // Circle-AABB box collision
+                    const closestX = Math.max(t.x, Math.min(projectile.x, t.x + t.width));
+                    const closestY = Math.max(t.y, Math.min(projectile.y, t.y + t.height));
+                    const dist = Math.sqrt((projectile.x - closestX) ** 2 + (projectile.y - closestY) ** 2);
+                    if (dist < projectile.radius) {
+                        collided = true;
+                    }
+                }
+
+                if (collided && projectile.isFired) {
+                    t.health -= 60; // Hurt target
+                    
+                    // Bounce mechanics
+                    const impactAngle = Math.atan2(t.y - projectile.y, t.x - projectile.x);
+                    const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
+
+                    // Scatter effect
+                    spawnShatterParticles(t.x + (t.width / 2 || 0), t.y + (t.height / 2 || 0), t.color);
+                    spawnImpactRing(projectile.x, projectile.y);
+
+                    if (t.health <= 0) {
+                        t.shattered = true;
+                        stats.score += t.isFloating ? 200 : 100;
+                        document.getElementById('score-val').innerText = stats.score;
+                        triggerSuccessToast(t.isFloating ? '🎯 황금 코어 격파! +200점!' : '💥 타겟 파괴! +100점!');
+                    } else {
+                        // Push effect on active non-floating boxes
+                        if (!t.isFloating) {
+                            t.vx = Math.cos(impactAngle) * speed * 0.35;
+                            t.vy = Math.sin(impactAngle) * speed * 0.35 - 1.5;
+                        }
+                    }
+
+                    // deflect projectile
+                    projectile.vx = -Math.cos(impactAngle) * speed * 0.4;
+                    projectile.vy = -Math.sin(impactAngle) * speed * 0.4;
+                }
+
+                // Draw Target Graphic
+                ctx.fillStyle = t.color;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+
+                if (t.isFloating) {
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    // Gold Inner circle decoration
+                    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.radius * 0.6, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    ctx.beginPath();
+                    ctx.roundRect(t.x, t.y, t.width, t.height, 6);
+                    ctx.fill();
+                    ctx.stroke();
+                    // Wood textures / Cross line inside
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                    ctx.beginPath();
+                    ctx.moveTo(t.x + 3, t.y + 3);
+                    ctx.lineTo(t.x + t.width - 3, t.y + t.height - 3);
+                    ctx.moveTo(t.x + t.width - 3, t.y + 3);
+                    ctx.lineTo(t.x + 3, t.y + t.height - 3);
+                    ctx.stroke();
+                }
+            });
+
+            // 10. Update & Render Particle Effects
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                if (p.isRing) {
+                    p.radius += (p.maxRadius - p.radius) * p.decay;
+                    p.alpha -= p.decay;
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    if (p.alpha <= 0.05) {
+                        particles.splice(i, 1);
+                    }
+                } else {
+                    p.x += p.vx;
+                    p.vy += physics.gravity * dt * 5; // Fall rate of splinters
+                    p.y += p.vy;
+                    p.alpha -= p.decay;
+                    p.life -= p.decay;
+
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1.0; // Reset alpha
+
+                    if (p.life <= 0) {
+                        particles.splice(i, 1);
+                    }
+                }
+            }
+
+            requestAnimationFrame(updateAndRender);
+        }
+
+        // --- 5. REALTIME INTERACTION & INPUT ---
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            // Handle both touch & mouse
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handleDragStart(e) {
+            if (projectile.isFired) return;
+
+            const pos = getMousePos(e);
+            const dx = pos.x - slingshot.x;
+            const dy = pos.y - slingshot.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            // Increase hit box area around slingshot for user friendly drag triggers
+            if (dist < slingshot.radius + 15) {
+                projectile.isDragging = true;
+                projectile.dragX = pos.x;
+                projectile.dragY = pos.y;
+            }
+        }
+
+        function handleDragMove(e) {
+            if (!projectile.isDragging) return;
+            e.preventDefault(); // Stop mobile elastic scroll during slingshot play
+
+            const pos = getMousePos(e);
+            projectile.dragX = pos.x;
+            projectile.dragY = pos.y;
+
+            // Instantly update live UI readout
+            const pull = calculatePull();
+            const angleDeg = (pull.angle * (180 / Math.PI)).toFixed(1);
+            
+            // Force calculations: Spring scale (F = k * x)
+            const force = (pull.dist * physics.stiffness * 0.1).toFixed(1);
+            const speed = ((pull.dist * physics.stiffness * 0.18) / physics.mass).toFixed(1);
+
+            document.getElementById('speed-indicator').innerText = `${speed} m/s`;
+            document.getElementById('angle-indicator').innerText = `${angleDeg}°`;
+            document.getElementById('force-indicator').innerText = `${force} N`;
+        }
+
+        function handleDragEnd() {
+            if (!projectile.isDragging) return;
+
+            const pull = calculatePull();
+            projectile.isDragging = false;
+
+            // Trigger firing if slingshot pull is sufficient
+            if (pull.dist > 12) {
+                // Hooke's Elastic Energy converted to Kinetic Speed
+                const launchForceMultiplier = physics.stiffness * 0.18;
+                projectile.vx = (-pull.dx * launchForceMultiplier) / physics.mass;
+                projectile.vy = (-pull.dy * launchForceMultiplier) / physics.mass;
+                projectile.isFired = true;
+
+                // Log stats
+                stats.shots++;
+                document.getElementById('shots-val').innerText = stats.shots;
+            } else {
+                // Return to rest position silently
+                resetProjectile();
+            }
+        }
+
+        // Mouse listeners
+        canvas.addEventListener('mousedown', handleDragStart);
+        window.addEventListener('mousemove', handleDragMove);
+        window.addEventListener('mouseup', handleDragEnd);
+
+        // Touch support (highly critical for flexible displays)
+        canvas.addEventListener('touchstart', handleDragStart, { passive: false });
+        window.addEventListener('touchmove', handleDragMove, { passive: false });
+        window.addEventListener('touchend', handleDragEnd);
+
+        // --- 6. CONTROLS SYNCING (SLIDERS) ---
+        const sliders = {
+            gravity: {
+                el: document.getElementById('gravity-slider'),
+                display: document.getElementById('gravity-display'),
+                unit: ' m/s²',
+                prop: 'gravity'
+            },
+            wind: {
+                el: document.getElementById('wind-slider'),
+                display: document.getElementById('wind-display'),
+                unit: ' m/s',
+                prop: 'wind'
+            },
+            drag: {
+                el: document.getElementById('drag-slider'),
+                display: document.getElementById('drag-display'),
+                unit: '',
+                prop: 'drag'
+            },
+            stiffness: {
+                el: document.getElementById('elastic-slider'),
+                display: document.getElementById('elastic-display'),
+                unit: '',
+                prop: 'stiffness'
+            },
+            mass: {
+                el: document.getElementById('mass-slider'),
+                display: document.getElementById('mass-display'),
+                unit: ' kg',
+                prop: 'mass'
+            }
+        };
+
+        function updateWindDirectionGraphic() {
+            const arrow = document.getElementById('wind-arrow');
+            const txt = document.getElementById('wind-status-txt');
+            const powerVal = parseFloat(sliders.wind.el.value);
+
+            if (powerVal === 0) {
+                arrow.style.transform = 'scale(0)';
+                txt.innerText = '무풍 상태 (No Wind)';
+                txt.className = 'text-xs font-bold text-slate-400';
+            } else if (powerVal > 0) {
+                arrow.style.transform = `rotate(0deg) scale(${Math.min(1.4, 0.7 + Math.abs(powerVal)/15)})`;
+                txt.innerText = `순풍 (Tailwind) ${powerVal} m/s`;
+                txt.className = 'text-xs font-bold text-cyan-400';
+            } else {
+                arrow.style.transform = `rotate(180deg) scale(${Math.min(1.4, 0.7 + Math.abs(powerVal)/15)})`;
+                txt.innerText = `역풍 (Headwind) ${Math.abs(powerVal)} m/s`;
+                txt.className = 'text-xs font-bold text-rose-400';
+            }
+        }
+
+        Object.keys(sliders).forEach(key => {
+            const config = sliders[key];
+            config.el.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                physics[config.prop] = val;
+                config.display.innerText = `${val}${config.unit}`;
+                
+                if (key === 'wind') {
+                    updateWindDirectionGraphic();
+                }
+            });
+            // Initial read
+            config.display.innerText = `${config.el.value}${config.unit}`;
+        });
+
+        // Initialize wind graphic on startup
+        updateWindDirectionGraphic();
+
+        // Reset Button Action
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            stats.score = 0;
+            stats.shots = 0;
+            document.getElementById('score-val').innerText = '0';
+            document.getElementById('shots-val').innerText = '0';
+            
+            // Set slider defaults back
+            sliders.gravity.el.value = 9.8;
+            sliders.wind.el.value = 5.0;
+            sliders.drag.el.value = 0.02;
+            sliders.stiffness.el.value = 4.5;
+            sliders.mass.el.value = 1.0;
+
+            Object.keys(sliders).forEach(key => {
+                const config = sliders[key];
+                physics[config.prop] = parseFloat(config.el.value);
+                config.display.innerText = `${config.el.value}${config.unit}`;
+            });
+
+            updateWindDirectionGraphic();
+            resize();
+            triggerSuccessToast('🌌 시뮬레이션이 모두 리셋되었습니다.');
+        });
+
+        // Load Game on Screen
+        window.addEventListener('resize', resize);
+        window.onload = function() {
+            resize();
+            requestAnimationFrame(updateAndRender);
+            setTimeout(() => {
+                document.getElementById('target-helper').classList.remove('hidden');
+            }, 1000);
+        };
+    </script>
+</body>
+</html>
